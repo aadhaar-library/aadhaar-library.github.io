@@ -1,0 +1,68 @@
+name: Publish Aadhaar Library
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '20 2,5,12 * * *'
+permissions: {}
+concurrency:
+  group: aadhaar-public
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - name: Read the public source edition
+        uses: actions/checkout@v6
+        with:
+          repository: amitsharma-123/india-evidence-library
+          ref: main
+          persist-credentials: false
+          path: source
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /index.html
+            /updates.json
+            /LICENSE
+      - name: Verify publication and embed current catalogue
+        run: |
+          python3 - <<'PY'
+          import json, re, pathlib, shutil
+          source=pathlib.Path('source'); out=pathlib.Path('public'); out.mkdir()
+          page=(source/'index.html').read_text(encoding='utf8')
+          data=json.loads((source/'updates.json').read_text(encoding='utf8'))
+          assert '<title>Aadhaar Library</title>' in page
+          assert len(data['sites'])>=3257 and len(data['sites'])==sum(data['stats'].values())
+          assert data['stats']['read']>0 and data['history'][0]['visited']==len(data['sites'])
+          assert any(item['name'].startswith('PIB ') for item in data['health'])
+          assert len(data['items'])==len({x['id'] for x in data['items']})
+          encode=lambda obj: json.dumps(obj,ensure_ascii=True,separators=(',',':')).replace('<',r'\u003c')
+          page,count=re.subn(r'^const DAILY=.*;$',lambda m:'const DAILY='+encode(data)+';',page,flags=re.M)
+          assert count==1 and json.loads(re.search('^const DAILY=(.*);$',page,re.M)[1])==data
+          (out/'index.html').write_text(page,encoding='utf8')
+          (out/'updates.json').write_text(encode(data),encoding='utf8')
+          (out/'coverage.json').write_text(encode({k:data[k] for k in ('started','finished','directoryFinished','stats','health','history') if k in data}),encoding='utf8')
+          shutil.copyfile(source/'LICENSE',out/'LICENSE.txt')
+          print(data['finished'],data['history'][0])
+          PY
+          node -e 'const h=require("node:fs").readFileSync("public/index.html","utf8");new Function(h.split("<script>")[1].split("</script>")[0])'
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5
