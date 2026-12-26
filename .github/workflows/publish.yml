@@ -1,60 +1,177 @@
-name: Migrate the Aadhaar Library catalogue
+name: Aadhaar Library daily update
 on:
+  schedule:
+    # UTC. Primary 07:00 IST. Recovery checks at 07:47, 10:47 and 13:13 IST.
+    - cron: '30 1 * * *'
+    - cron: '17 2,5 * * *'
+    - cron: '43 7 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Update scope
+        type: choice
+        options: [full, publications, retry, rebuild]
+        default: full
   push:
     branches: [main]
-    paths: [.github/workflows/publish.yml]
-permissions:
-  contents: write
+    paths: [index.html, harvest.py, update.mjs, .github/workflows/publish.yml]
+
+concurrency:
+  group: evidence-pages
+  cancel-in-progress: false
+permissions: {}
+
 jobs:
-  migrate:
+  plan:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      sha: ${{ steps.plan.outputs.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: main
           persist-credentials: false
-      - uses: actions/checkout@v6
-        with:
-          repository: amitsharma-123/india-evidence-library
-          ref: 84679c43b22c17322c35e2a45919f2865864d949
-          path: edition
-          persist-credentials: false
-      - name: Import only the verified application and public catalogue
+      - run: python3 harvest.py --test
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          TRIGGER: ${{ github.event.schedule }}
         run: |
           set -euo pipefail
-          test "$(git -C edition rev-parse HEAD)" = 84679c43b22c17322c35e2a45919f2865864d949
-          for f in LICENSE index.html harvest.py updates.json update.mjs; do
-            test ! -e "$f"
-            test -f "edition/$f" && test ! -L "edition/$f" || exit 1
-            cp "edition/$f" "$f"
-          done
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          mode=${MODE:-full}
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            today=$(TZ=Asia/Kolkata date +%F)
+            prior=$(jq -r --arg day "$today" 'select(.scheduled.date==$day) | .scheduled.id // empty' updates.json)
+            if [[ "$prior" =~ ^[0-9]+$ ]]; then
+              # A data commit alone is insufficient. Verify that Pages deployed it.
+              result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior" --jq '[.event,.conclusion,.path] | join(":")' || true)
+              if [[ "$result" == "schedule:success:.github/workflows/publish.yml" ]]; then
+                mode=skip
+                echo "Scheduled run $prior already published for $today IST." >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Event $GITHUB_EVENT_NAME $TRIGGER — $mode — $(TZ=Asia/Kolkata date -Is)" >> "$GITHUB_STEP_SUMMARY"
+  directory:
+    needs: plan
+    if: needs.plan.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - run: python3 -u harvest.py --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: readings-${{ matrix.shard }}
+          path: part-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+  update:
+    needs: [plan, directory]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+      needs.plan.outputs.mode != 'skip' &&
+      (needs.directory.result == 'success' ||
+      (needs.directory.result == 'skipped' && needs.plan.outputs.mode != 'full')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        if: needs.plan.outputs.mode == 'full'
+        with:
+          pattern: readings-*
+          merge-multiple: true
+          path: parts
+      - name: Check source lists and assemble validated catalogue
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            full) python3 -u harvest.py --merge ;;
+            publications) python3 -u harvest.py --feeds ;;
+            retry) python3 -u harvest.py --retry ;;
+            rebuild) python3 -u harvest.py --build ;;
+            *) exit 1 ;;
+          esac
+          python3 harvest.py --test
+          node --check update.mjs
           python3 - <<'PY'
-          import json, pathlib
-          P=pathlib.Path
-          data=json.loads(P('updates.json').read_text())
-          assert len(data['items']) == len({x['id'] for x in data['items']}) == 82
-          assert len(data['sites']) == sum(data['stats'].values()) == 3257
-          assert int(data['run']['id']) == 51898112590
-          old='amitsharma-123/india-evidence-library'
-          current='aadhaar-library/aadhaar-library.github.io'
-          for name in ['harvest.py','update.mjs','README.md','index.html']:
-              path=P(name)
-              text=path.read_text().replace(old,current)
-              if name=='index.html':
-                  assert text.count('</head>')==1
-                  text=text.replace('</head>','<link rel="canonical" href="https://aadhaar-library.github.io/">\n</head>')
-              if name=='README.md':
-                  text=text.replace('This repository publishes the validated catalogue to GitHub Pages. The source project contains','This repository checks sources and publishes the validated catalogue directly to GitHub Pages. It contains')
-              assert 'amitsharma-123' not in text.lower()
-              path.write_text(text)
+          import json, re, pathlib, os
+          root = pathlib.Path('public')
+          page = (root/'index.html').read_text()
+          data = json.loads((root/'updates.json').read_text())
+          assert '<link rel="canonical" href="https://aadhaar-library.github.io/">' in page
+          assert json.loads(re.search(r'^const DAILY=(.*);$', page, re.M)[1]) == data
+          assert data == json.loads(pathlib.Path('updates.json').read_text())
+          if os.environ['MODE'] == 'full':
+              assert str(data['run']['id']) == os.environ['GITHUB_RUN_ID']
+              assert data['run']['event'] == os.environ['GITHUB_EVENT_NAME']
+              assert 'https://github.com/aadhaar-library/aadhaar-library.github.io/actions/runs/' in page
+              if os.environ['GITHUB_EVENT_NAME'] == 'schedule':
+                  assert str(data['scheduled']['id']) == os.environ['GITHUB_RUN_ID']
+                  assert data['scheduled']['cron'] == os.environ['SCHEDULE_CRON']
           PY
-          git add -- README.md LICENSE index.html harvest.py updates.json update.mjs
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Preserve 82 records, move collection to the organization and set the canonical address'
-      - name: Save the verified edition without overwriting concurrent changes
+          node -e 'const fs=require("node:fs"); const h=fs.readFileSync("public/index.html","utf8"); new Function(h.split("<script>")[1].split("</script>")[0]);'
+          jq -r '.history[0] | "Read \(.read)/\(.visited) homepages, \(.found) with matches. Source lists unavailable: \(.failed|join(", "))."' updates.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Save public catalogue and coverage
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh auth setup-git
-          git push origin HEAD:main
+          set -euo pipefail
+          git add -- updates.json
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Refresh Aadhaar records and public source coverage'
+            gh auth setup-git
+            git push origin HEAD:main
+          fi
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+  deploy:
+    needs: update
+    if: ${{ !cancelled() && needs.update.result == 'success' }}
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish Aadhaar Library
+        id: deployment
+        uses: actions/deploy-pages@v5
