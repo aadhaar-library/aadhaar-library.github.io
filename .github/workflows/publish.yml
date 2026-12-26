@@ -1,68 +1,60 @@
-name: Publish Aadhaar Library
+name: Migrate the Aadhaar Library catalogue
 on:
   push:
     branches: [main]
-  workflow_dispatch:
-  schedule:
-    - cron: '20 2,5,12 * * *'
-permissions: {}
-concurrency:
-  group: aadhaar-public
-  cancel-in-progress: false
+    paths: [.github/workflows/publish.yml]
+permissions:
+  contents: write
 jobs:
-  package:
+  migrate:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: read
+    timeout-minutes: 5
     steps:
-      - name: Read the public source edition
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
         with:
           repository: amitsharma-123/india-evidence-library
-          ref: main
+          ref: 84679c43b22c17322c35e2a45919f2865864d949
+          path: edition
           persist-credentials: false
-          path: source
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /index.html
-            /updates.json
-            /LICENSE
-      - name: Verify publication and embed current catalogue
+      - name: Import only the verified application and public catalogue
         run: |
+          set -euo pipefail
+          test "$(git -C edition rev-parse HEAD)" = 84679c43b22c17322c35e2a45919f2865864d949
+          for f in LICENSE index.html harvest.py updates.json update.mjs; do
+            test ! -e "$f"
+            test -f "edition/$f" && test ! -L "edition/$f" || exit 1
+            cp "edition/$f" "$f"
+          done
           python3 - <<'PY'
-          import json, re, pathlib, shutil
-          source=pathlib.Path('source'); out=pathlib.Path('public'); out.mkdir()
-          page=(source/'index.html').read_text(encoding='utf8')
-          data=json.loads((source/'updates.json').read_text(encoding='utf8'))
-          assert '<title>Aadhaar Library</title>' in page
-          assert len(data['sites'])>=3257 and len(data['sites'])==sum(data['stats'].values())
-          assert data['stats']['read']>0 and data['history'][0]['visited']==len(data['sites'])
-          assert any(item['name'].startswith('PIB ') for item in data['health'])
-          assert len(data['items'])==len({x['id'] for x in data['items']})
-          encode=lambda obj: json.dumps(obj,ensure_ascii=True,separators=(',',':')).replace('<',r'\u003c')
-          page,count=re.subn(r'^const DAILY=.*;$',lambda m:'const DAILY='+encode(data)+';',page,flags=re.M)
-          assert count==1 and json.loads(re.search('^const DAILY=(.*);$',page,re.M)[1])==data
-          (out/'index.html').write_text(page,encoding='utf8')
-          (out/'updates.json').write_text(encode(data),encoding='utf8')
-          (out/'coverage.json').write_text(encode({k:data[k] for k in ('started','finished','directoryFinished','stats','health','history') if k in data}),encoding='utf8')
-          shutil.copyfile(source/'LICENSE',out/'LICENSE.txt')
-          print(data['finished'],data['history'][0])
+          import json, pathlib
+          P=pathlib.Path
+          data=json.loads(P('updates.json').read_text())
+          assert len(data['items']) == len({x['id'] for x in data['items']}) == 82
+          assert len(data['sites']) == sum(data['stats'].values()) == 3257
+          assert int(data['run']['id']) == 51898112590
+          old='amitsharma-123/india-evidence-library'
+          current='aadhaar-library/aadhaar-library.github.io'
+          for name in ['harvest.py','update.mjs','README.md','index.html']:
+              path=P(name)
+              text=path.read_text().replace(old,current)
+              if name=='index.html':
+                  assert text.count('</head>')==1
+                  text=text.replace('</head>','<link rel="canonical" href="https://aadhaar-library.github.io/">\n</head>')
+              if name=='README.md':
+                  text=text.replace('This repository publishes the validated catalogue to GitHub Pages. The source project contains','This repository checks sources and publishes the validated catalogue directly to GitHub Pages. It contains')
+              assert 'amitsharma-123' not in text.lower()
+              path.write_text(text)
           PY
-          node -e 'const h=require("node:fs").readFileSync("public/index.html","utf8");new Function(h.split("<script>")[1].split("</script>")[0])'
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: public
-  publish:
-    needs: package
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
-    steps:
-      - id: pages
-        uses: actions/deploy-pages@v5
+          git add -- README.md LICENSE index.html harvest.py updates.json update.mjs
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Preserve 82 records, move collection to the organization and set the canonical address'
+      - name: Save the verified edition without overwriting concurrent changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git push origin HEAD:main
