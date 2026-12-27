@@ -402,12 +402,34 @@ def key(r):
     return h+u.path.rstrip('/')+'?'+u.query+('' if r.get('direct') or u.path.lower().endswith('.pdf') else ' '+norm(r['title']).casefold())
 def matches(r):
     return r.get('authority')=='UIDAI' or relevant(r.get('title',''))
+# Reviewed general public evidence imported from the Library edition of 27 December 2026.
+# Exact immutable entries, not a broader crawler allowlist. Source coverage remains separate.
+REVIEWED_LIBRARY_RECORDS=json.loads(r'''[{"id":"NEWS-20261227-1","title":"Delhi civil engineering posts on deputation","authority":"Irrigation and Flood Control Department, Government of NCT of Delhi","category":"Public notice","date":"2026-12-26","label":"Public listing","desc":"The 11 December letter asks for the notice to appear on 26 December. It invites eligible officers to apply for Executive Engineer (Civil) or Surveyor of Works (Civil) posts on deputation.","url":"https://delhi.gov.in/sites/default/files/notifications/document_28.pdf","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-2","title":"Thirty years of PESA and the role of Gram Sabhas","authority":"Press Information Bureau · Backgrounder","category":"Press release","date":"2026-12-26","label":"Posted","desc":"The backgrounder describes Gram Sabha responsibilities in Scheduled Areas and reports the launch of the PESA app on 24 December.","url":"https://www.pib.gov.in/PressReleasePage.aspx?PRID=2355440&lang=2&reg=48","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-3","title":"National awards presented to 22 children in 2026","authority":"Ministry of Women and Child Development · PIB","category":"Press release","date":"2026-12-26","label":"Posted","desc":"The ministry reports that 22 children from 16 states and union territories received the Pradhan Mantri Rashtriya Bal Puraskar on 26 December. Three awards were posthumous.","url":"https://www.pib.gov.in/PressReleasePage.aspx?PRID=2355472&lang=2&reg=48","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-4","title":"Chennai facility for testing valves and taps","authority":"Ministry of Consumer Affairs, Food and Public Distribution · PIB","category":"Press release","date":"2026-12-26","label":"Posted","desc":"National Test House opened the facility on 24 December. It tests sanitary tapware for leaks and hydraulic performance under IS 8931:2021.","url":"https://www.pib.gov.in/PressReleaseIframePage.aspx?PRID=2355438&lang=2&reg=48","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-5","title":"NSFDC education loan disbursements for 2023–24 to 2025–26","authority":"Ministry of Social Justice and Empowerment · PIB","category":"Press release","date":"2026-12-26","label":"Posted","desc":"The ministry reports disbursements of ₹35.05 crore for 756 Scheduled Caste students over three financial years. The scheme covers professional and technical studies in India and abroad.","url":"https://www.pib.gov.in/PressReleasePage.aspx?PRID=2355497&lang=2&reg=48","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-6","title":"Petroleum and natural gas sector review for 2026","authority":"Ministry of Petroleum and Natural Gas · PIB","category":"Press release","date":"2026-12-26","label":"Posted","desc":"The review reports 32.64 crore active domestic LPG consumers, including 10.57 crore Ujjwala beneficiaries. It also covers gas distribution, refining and exploration.","url":"https://www.pib.gov.in/PressReleasePage.aspx?PRID=2355441&lang=1&reg=3","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-7","title":"Piped gas network reaches all 58 villages in Gandhinagar tehsil","authority":"Ministry of Home Affairs · PIB","category":"Press release","date":"2026-12-26","label":"Posted","desc":"The ministry identifies Ranasan as the last village connected in the tehsil. The coverage figure counts villages. The release does not give a connection rate for individual households.","url":"https://www.pib.gov.in/PressReleseDetailm.aspx?PRID=2355531&lang=2&reg=48","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-8","title":"Coal mine rescue operations in East Jaintia Hills, Meghalaya","authority":"Ministry of Home Affairs · PIB Shillong","category":"Press release","date":"2026-12-26","label":"Posted","desc":"The NDRF used ropes and gas detectors in its search near Thangsko. The ministry reports that rescuers paused at about 5:30 pm on 26 December and planned to resume the following morning.","url":"https://www.pib.gov.in/PressReleasePage.aspx?PRID=2355572&reg=48&lang=2","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-9","title":"Digital public services and financial inclusion in India","authority":"Ministry of Personnel, Public Grievances and Pensions · PIB","category":"Press release","date":"2026-12-25","label":"Posted","desc":"The Chief Economic Adviser released a case study tracing digital governance projects from Gujarat to national programmes. The release summarises findings on service delivery and financial access.","url":"https://www.pib.gov.in/PressReleasePage.aspx?PRID=2355258&lang=1&reg=3","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-10","title":"Video hearing support by Supreme Court courtroom on 24 December","authority":"Supreme Court of India","category":"Courts","date":"2026-12-24","label":"Notice dated","desc":"The Court lists the court masters and moderators handling video hearings on 24 December 2026 and explains how participants could seek technical help that day.","url":"https://cdnbbsr.s3waas.gov.in/s3ec0490f1f4972d133619a60c30f3559e/uploads/2026/12/2026122415.pdf","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-11","title":"Mobile network quality assessment in Khordha district, Odisha","authority":"TRAI","category":"Press release","date":"2026-12-24","label":"Listed by TRAI","desc":"TRAI identifies its district assessment as press release 176 of 2026. The official page links the report. Individual test results could not be checked because the PDF was unavailable.","url":"https://www.trai.gov.in/notifications/press-release/trai-assesses-mobile-network-quality-across-khordha-district-odisha","direct":false,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-12","title":"Highway land acquisition schedule for Solapur district, Maharashtra","authority":"Ministry of Road Transport and Highways · Gazette of India","category":"Gazette","date":"2026-12-24","label":"Gazette issue dated","desc":"S.O. 6957(E) identifies parcels for the Ahmednagar–Solapur–Akkalkot corridor. The notification ties vesting to Gazette publication. The issue bears 24 December and its electronic identifier carries 25 December.","url":"https://egazette.gov.in/WriteReadData/2026/279076.pdf","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-13","title":"Employment incentive payments under PM Viksit Bharat Rozgar Yojana","authority":"Ministry of Labour and Employment · Rajya Sabha","category":"Parliament","date":"2026-12-24","label":"Answer dated","desc":"Answer 588 reports payments of ₹1,120.64 crore to 19.84 lakh first-time employees under Part A. The annexure breaks down beneficiaries by state and gender.","url":"https://sansad.in/getFile/annex/272/AU588_shnU02.pdf?source=pqars","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-14","title":"Civil aviation rules and preparations for implementation","authority":"Ministry of Civil Aviation · Lok Sabha","category":"Parliament","date":"2026-12-24","label":"Answer dated","desc":"Answer 701 describes the 220 rules in the Bharatiya Vayuyan Niyam, 2026 and identifies 1 January 2027 as the commencement date. It covers licensing, airworthiness and aviation safety.","url":"https://sansad.in/getFile/lsapps/loksabhaquestions/annex/189/AU701_c391JC.pdf?source=lsapps","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-15","title":"Integrated GST amendment bill on interstate services and online platforms","authority":"Lok Sabha","category":"Parliament","date":"2026-12-24","label":"Passed by Lok Sabha","desc":"Bill 164-C proposes changes to the definition of exported services and taxation through electronic commerce operators. It proposes a general start of 1 January 2027 and 1 April for clause 3.","url":"https://sansad.in/getFile/BillsTexts/LSBillTexts/PassedLoksabha/aspassed1224202645748PM.pdf?source=legislation","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true},{"id":"NEWS-20261227-16","title":"Central GST amendment bill on services supplied through online platforms","authority":"Lok Sabha","category":"Parliament","date":"2026-12-24","label":"Passed by Lok Sabha","desc":"Bill 163-C proposes changes to section 9 on tax liability for specified services arranged through electronic commerce operators. The bill proposes 1 April 2027 as the general start date, subject to exceptions.","url":"https://sansad.in/getFile/BillsTexts/LSBillTexts/PassedLoksabha/as%20passed%20ls1224202645726PM.pdf?source=legislation","direct":true,"first":"2026-12-27","last":"2026-12-27","library_import":true}]''')
+REVIEWED_LIBRARY_BY_ID={r['id']:r for r in REVIEWED_LIBRARY_RECORDS}
+def reviewed_library(r):
+    return r==REVIEWED_LIBRARY_BY_ID.get(r.get('id'))
+def merge_library(data):
+    items=data['items']
+    known={key(r) for r in BASE['docs']} | {key(r) for r in items}
+    byid={r['id']:r for r in items}
+    included=[]
+    for r in REVIEWED_LIBRARY_RECORDS:
+        assert r['library_import'] is True and govt(host(r['url'])) and r['url'].startswith('https://')
+        assert title_ok(r['title'])
+        if r['id'] in byid:
+            assert reviewed_library(byid[r['id']]), 'Library record ID conflict'
+        elif key(r) not in known:
+            items.append(dict(r));known.add(key(r));byid[r['id']]=r
+        if r['id'] in byid:included.append(r['id'])
+    data['library_sync']={'edition':'2026-12-27','count':len(included),'ids':included,'scope':'Reviewed general public evidence; not an automatic Aadhaar source check'}
+    return data
+
 def build(old,homes,results,started):
     labels={'data.gov.in':'Open Government Data Platform India','pgportal.gov.in':'Centralised Public Grievance Redress and Monitoring System','s3waas.gov.in':'Secure, Scalable and Sugamya Website as a Service'}
     directory=[dict(r,title=labels.get(domain(r['url']),r['title'])) for r in old['items'] if r.get('dir') and permitted(r['url'])]
     known={key(r) for r in BASE['docs']};saved={};health=[];added=0
     for r in old['items']:
-        if r.get('dir') or not matches(r) or not permitted(r['url']) or not title_ok(r['title']):continue
+        if r.get('dir') or reviewed_library(r) or not matches(r) or not permitted(r['url']) or not title_ok(r['title']):continue
         if key(r) not in known:saved[key(r)]=r
     def keep(org,cat,source,entry):
         nonlocal added
@@ -505,17 +527,19 @@ def validate(data):
     assert history['failed']==[x['name'] for x in data['health'] if x['mode']!='listing']
     assert len({x['id'] for x in data['items']})==len(data['items'])
     for item in data['items']:
-        assert permitted(item['url']) and title_ok(item['title'])
+        assert (permitted(item['url']) or reviewed_library(item)) and title_ok(item['title'])
+        if item.get('library_import'):assert reviewed_library(item)
         if item.get('source'):assert permitted(item['source'])
 
 def publish(data):
+    data=merge_library(data)
     validate(data)
     expected=source_list(data)
     assert len(expected)==len(data['sites']) and set(expected)==set(data['sites'])
     assert data['version']==2 and sum(data['stats'].values())==len(expected)
     assert len(data['health'])==len(FEEDS) and len({x['id'] for x in data['items']})==len(data['items'])
     for r in data['items']:
-        assert permitted(r['url']) and (not r.get('source') or permitted(r['source'])) and (r.get('dir') or matches(r))
+        assert (reviewed_library(r) or (permitted(r['url']) and (r.get('dir') or matches(r)))) and (not r.get('source') or permitted(r['source']))
     for x in data['health']:
         print(x['name'],x['mode'],x['seen'],'entries,',x['matches'],'Aadhaar matches.',[a['status'] for a in x.get('attempts',[])])
     print('Coverage',data['history'][0])
@@ -533,9 +557,18 @@ def publish(data):
  return '<p>'+msg+' · '+e(r.scope)+' · '+e(ist(DAILY.finished))+' · <a target="_blank" rel="noopener noreferrer" href="https://github.com/aadhaar-library/aadhaar-library.github.io/actions/runs/'+r.id+'">GitHub #'+r.id+'</a></p>';
 }
 function monitor(){''')
+    # The Aadhaar search and automatic index must not imply that general imports are Aadhaar records.
+    final=final.replace("...feed.items.filter(x=>!x.dir)", "...feed.items.filter(x=>!x.dir&&!x.library_import)")
+    final=final.replace('function monitor(){', '''function libraryImports(){
+ const rows=DAILY.items.filter(x=>x.library_import);
+ if(!rows.length)return '';
+ return '<section class="panel report" id="library-imports"><h3>'+L('General public evidence · Library imports','सामान्य सरकारी साक्ष्य · लाइब्रेरी से')+'</h3><p>'+N(rows.length)+' · '+L('Reviewed records imported from the Library edition of 27 December 2026. These are not classified as Aadhaar notices or counted as automatic checks.','27 दिसंबर 2026 के लाइब्रेरी संस्करण से लिए गए रिकॉर्ड। इन्हें आधार सूचना या स्वचालित जाँच नहीं माना गया है।')+'</p>'+rows.map(r=>'<details class="sourceRow"><summary><span>'+e(r.title)+'</span><span>'+e(fmt(r.date))+'</span></summary><p>'+e(r.authority)+' · '+e(r.label)+' '+e(fmt(r.date))+'</p><p>'+e(r.desc)+'</p><p>'+ext(r.url,L('Official source','आधिकारिक स्रोत'))+'</p></details>').join('')+'</section>';
+}
+function monitor(){''')
+    final=final.replace("if(view==='updates')list=monitor()+list;", "if(view==='updates')list=monitor()+libraryImports()+list;")
     (out/'index.html').write_text(final,encoding='utf8')
     (out/'updates.json').write_text(js(data),encoding='utf8')
-    (out/'coverage.json').write_text(js({k:data[k] for k in ['started','finished','stats','health','history','run','directoryFinished','scheduled','comparison'] if k in data}),encoding='utf8')
+    (out/'coverage.json').write_text(js({k:data[k] for k in ['started','finished','stats','health','history','run','directoryFinished','scheduled','comparison','library_sync'] if k in data}),encoding='utf8')
     PRIOR.write_text(json.dumps(data,ensure_ascii=False,indent=1)+'\n',encoding='utf8')
 def tests():
     assert len(BASE['directory']['list'])>=3254
@@ -600,6 +633,14 @@ def regression():
     baseline=read()
     if baseline.get('version')==2:
         validate(baseline)
+        import copy
+        merged=merge_library(copy.deepcopy(baseline))
+        validate(merged)
+        assert merge_library(copy.deepcopy(merged))==merged
+        assert all(r in merged['items'] for r in baseline['items'])
+        assert merged['library_sync']['count']==sum(reviewed_library(r) for r in merged['items'])
+        assert not reviewed_library(dict(REVIEWED_LIBRARY_RECORDS[0],url='https://example.com/'))
+        assert not relevant('General court calendar')
         reject(lambda:validate(dict(baseline,stats={'read':3257})))
         reject(lambda:validate(dict(baseline,sites={})))
         homes={h:(r[0],[],'') for h,r in baseline['sites'].items()}
